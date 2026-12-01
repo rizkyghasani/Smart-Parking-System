@@ -25,6 +25,22 @@ class AuthCustomerController extends Controller
             'registered_plate_number' => 'required|string|max:20',
         ]);
 
+        // Plat harus unik. Dibandingkan tanpa spasi/tanda baca dan tanpa membedakan huruf
+        // besar-kecil, jadi "B 1234 XY", "b1234xy", dan "B-1234-XY" dianggap plat yang sama.
+        $cleanPlate = preg_replace('/[^A-Z0-9]/', '', strtoupper($request->registered_plate_number));
+        $plateTaken = Customer::whereRaw(
+            "regexp_replace(upper(registered_plate_number), '[^A-Z0-9]', '', 'g') = ?",
+            [$cleanPlate]
+        )->exists();
+
+        if ($cleanPlate === '' || $plateTaken) {
+            throw ValidationException::withMessages([
+                'registered_plate_number' => [$cleanPlate === ''
+                    ? 'Plat nomor tidak valid.'
+                    : 'Plat nomor ini sudah terdaftar pada akun lain.'],
+            ]);
+        }
+
         return DB::transaction(function () use ($request) {
             // 1. Buat user dengan role customer
             $user = User::create([
